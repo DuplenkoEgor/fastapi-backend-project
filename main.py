@@ -1,35 +1,6 @@
-"""
-#uptime site monitor
-
-#Data base structur:
-{
-sites{
-    id             (PK)
-    url            (str, unique)
-    name           (str - example "Google")
-    check_interval (int)
-    created_at     (datetime)
-} 
-checks {
-    id               (PK)
-    site_id          (FK -> sites.id)
-    status_code      (int, nullable)
-    response_time_ms (float)
-    is_up            (bool)
-    checked_at       (datetime)
-}
-}
-
-#EndPoints:
-1) POST /sites
-2) GET /sites
-3) GET /sites/{site_id}/history         pagination
-4) DELETE /sites/{site_id}
-5) POST /sites/{site_id}/check          asyncio
-"""
-
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+import httpx
 
 app = FastAPI()
 
@@ -52,6 +23,31 @@ async def add_site(site: SiteCreate):
     next_id += 1
     sites.append(new_site)
     return {"status": "added", "site" : new_site}
+
+@app.post("/sites/{id}/check")
+async def check_site(id: int):
+    for i in sites:
+        if i["id"] == id:
+            url = i["url"]
+            try:
+                async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
+                    response = await client.get(url)
+                    ms = round(response.elapsed.total_seconds() * 1000)
+                    return {
+                        "site_id": id,
+                        "status_code": response.status_code,
+                        "response_time_ms": ms,
+                        "is_up": 200 <= response.status_code < 400,
+                    }
+            except httpx.RequestError as e:
+                return {
+                    "site_id": id,
+                    "is_up": False,
+                    "status_code": None,
+                    "response_time_ms": None,
+                    "error": str(e),
+                }
+    raise HTTPException(status_code=404, detail="Site not found")
 
 @app.delete("/sites/{id}")
 async def delet_site(id: int):
