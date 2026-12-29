@@ -28,12 +28,12 @@ checks {
 5) POST /sites/{site_id}/check          asyncio
 """
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 app = FastAPI()
+
 sites = []
-global next_id
 next_id = 0
 
 class SiteCreate(BaseModel):
@@ -51,8 +51,20 @@ async def add_site(site: SiteCreate):
     new_site = {"id": next_id, **site.model_dump()}
     next_id += 1
     sites.append(new_site)
-    return {"status": "added", "site" : site, "id" : new_site}
+    return {"status": "added", "site" : new_site}
 
-@app.get("/print")
+@app.delete("/sites/{id}")
+async def delet_site(id: int):
+    global sites
+    new_sites = []
+    for i in sites:
+        if i["id"] != id:
+            new_sites.append(i)
+    if len(new_sites) == len(sites):
+        raise HTTPException(status_code=404, detail="Site not found")
+    sites = new_sites
+    return {"status" : "deleted", "sites": sites}
+
+@app.get("/sites")
 async def get_sites():
     return sites
